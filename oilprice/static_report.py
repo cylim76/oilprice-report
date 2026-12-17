@@ -199,8 +199,26 @@ def _diesel_rows(history: list[dict], today: date) -> tuple[list[dict], str]:
     }), source_label
 
 
+def _weekly_change(current: Decimal | None, previous: Decimal | None) -> str:
+    if current is None or previous is None or previous == 0:
+        return "전주 대비 비교 불가"
+    difference = current - previous
+    percentage = abs(difference / previous) * 100
+    direction = "상승" if difference > 0 else "하락" if difference < 0 else "보합"
+    return f"전주 대비 {percentage:.1f}% ({abs(difference):.2f}) {direction}"
+
+
 def render_page(week: dict, history: list[dict], daily: list[dict], released: date | None,
                 diesel: list[dict], generated: datetime, *, diesel_source_label: str, incomplete_diesel: bool) -> str:
+    friday = week["week_end_date"]
+    previous_friday = friday - timedelta(weeks=1)
+    previous_week = next((row for row in history if row["week_end_date"] == previous_friday), {})
+    diesel_by_date = {row["week_end_date"]: row["value"] for row in diesel}
+    brent_change = _weekly_change(
+        week.get("brent") if week.get("brent_price_date") == friday else None,
+        previous_week.get("brent") if previous_week.get("brent_price_date") == previous_friday else None,
+    )
+    diesel_change = _weekly_change(diesel_by_date.get(friday), diesel_by_date.get(previous_friday))
     body = build_html_body(
         week, history, daily, released, diesel, browser_layout=True,
         diesel_source_label=diesel_source_label,
@@ -217,6 +235,8 @@ def render_page(week: dict, history: list[dict], daily: list[dict], released: da
     body {{ margin: 0; background: #fff; font: 1rem Arial, 'Malgun Gothic', sans-serif; color: #172b4d; }}
     main {{ margin: 0 auto; max-width: 860px; padding: 14px clamp(8px, 3vw, 20px) 20px; }}
     main svg {{ width: 100%; height: auto; }}
+    .weekly-changes {{ margin: 0 0 14px; line-height: 1.55; }}
+    .weekly-changes p {{ margin: 0; }}
     .summary-mobile {{ display: none; }}
     .meta {{ color: #607080; font-size: .875rem; }}
     @media (max-width: 810px) {{
@@ -235,7 +255,12 @@ def render_page(week: dict, history: list[dict], daily: list[dict], released: da
   </style>
 </head>
 <body>
-  <main>{body}{diesel_note}
+  <main>
+    <div class="weekly-changes">
+      <p><strong>국제유가:</strong> {brent_change}</p>
+      <p><strong>천진경유:</strong> {diesel_change}</p>
+    </div>
+    {body}{diesel_note}
     <p class="meta">보고 기준 {week['week_end_date']:%Y/%m/%d} · 업데이트 {generated:%Y/%m/%d %H:%M} (UTC+8)</p>
   </main>
 </body>
