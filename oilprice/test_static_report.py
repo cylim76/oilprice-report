@@ -35,7 +35,7 @@ class StaticReportTest(TestCase):
         self.assertIn("<strong>국제유가:</strong> 전주 대비 비교 불가", html)
 
     def test_weekly_change_handles_flat_and_missing_prices(self):
-        self.assertEqual(_weekly_change(Decimal("8"), Decimal("8")), "전주 대비 0.0% (0.00) 보합")
+        self.assertEqual(_weekly_change(Decimal("8"), Decimal("8")), "변동없음")
         self.assertEqual(_weekly_change(Decimal("8"), None), "전주 대비 비교 불가")
 
     def test_public_diesel_history_pairs_values_with_effective_dates(self):

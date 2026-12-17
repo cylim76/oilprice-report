@@ -203,8 +203,10 @@ def _weekly_change(current: Decimal | None, previous: Decimal | None) -> str:
     if current is None or previous is None or previous == 0:
         return "전주 대비 비교 불가"
     difference = current - previous
+    if difference == 0:
+        return "변동없음"
     percentage = abs(difference / previous) * 100
-    direction = "상승" if difference > 0 else "하락" if difference < 0 else "보합"
+    direction = "상승" if difference > 0 else "하락"
     return f"전주 대비 {percentage:.1f}% ({abs(difference):.2f}) {direction}"
 
 
