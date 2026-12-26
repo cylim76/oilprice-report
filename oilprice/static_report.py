@@ -216,20 +216,26 @@ def _weekly_change(current: Decimal | None, previous: Decimal | None) -> str:
     return f"전주 대비 {percentage:.1f}% ({abs(difference):.2f}) {direction}"
 
 
+def _price_summary(current: Decimal | None, previous: Decimal | None, unit: str) -> str:
+    trend = "neutral"
+    if current is not None and previous and current != previous:
+        trend = "up" if current > previous else "down"
+    price = f"{current:.2f}{unit}" if current is not None else "가격 확인 불가"
+    return (f'<span class="quote {trend}"><strong>{price}</strong>, '
+            f'<span>{_weekly_change(current, previous)}</span></span>')
+
+
 def render_page(week: dict, history: list[dict], daily: list[dict], released: date | None,
                 diesel: list[dict], generated: datetime, *, diesel_source_label: str, incomplete_diesel: bool) -> str:
     friday = week["week_end_date"]
     previous_friday = friday - timedelta(weeks=1)
     previous_week = next((row for row in history if row["week_end_date"] == previous_friday), {})
-    brent_price = f"{week['brent']:.2f} USD/BBL" if week.get("brent") is not None else "가격 확인 불가"
-    brent_change = _weekly_change(
-        week.get("brent") if week.get("brent_price_date") == friday else None,
-        previous_week.get("brent") if previous_week.get("brent_price_date") == previous_friday else None,
-    )
+    previous_brent = None
+    if week.get("brent_price_date") == friday and previous_week.get("brent_price_date") == previous_friday:
+        previous_brent = previous_week.get("brent")
+    brent_summary = _price_summary(week.get("brent"), previous_brent, " USD/BBL")
     today_diesel = diesel[-1] if diesel else {}
-    diesel_value = today_diesel.get("value")
-    diesel_price = f"{diesel_value:.2f}RMB/L" if diesel_value is not None else "가격 확인 불가"
-    diesel_change = _weekly_change(diesel_value, today_diesel.get("previous_week_value"))
+    diesel_summary = _price_summary(today_diesel.get("value"), today_diesel.get("previous_week_value"), "RMB/L")
     body = build_html_body(
         week, history, daily, released, diesel, browser_layout=True,
         diesel_source_label=diesel_source_label,
@@ -248,9 +254,21 @@ def render_page(week: dict, history: list[dict], daily: list[dict], released: da
     main svg {{ width: 100%; height: auto; }}
     .weekly-changes {{ margin: 0 0 14px; line-height: 1.55; }}
     .weekly-changes p {{ margin: 0; }}
+    .quote {{ color: #000; word-break: keep-all; }}
+    .quote strong, .quote span {{ white-space: nowrap; }}
+    .quote.up {{ color: #c5221f; }}
+    .quote.down {{ color: #08783e; }}
     .summary-mobile {{ display: none; }}
     .meta {{ color: #607080; font-size: .875rem; }}
     @media (max-width: 810px) {{
+      /* Start at the newest points on the right without reversing SVG text. */
+      .trend-scroll {{ overflow-x: auto; direction: rtl; }}
+      .trend-scroll::before {{ content: "↔ 좌우로 밀어서 보기"; display: block; direction: ltr;
+        text-align: right; font-size: 12px; color: #607080; margin-bottom: 4px; }}
+      .trend-scroll svg {{ min-width: 860px; direction: ltr; }}
+      .trend-scroll .diesel-price[data-index="0"] {{ text-anchor: start; }}
+      .trend-scroll text {{ font-size: 11px; }}
+      .trend-scroll text[font-weight="bold"] {{ paint-order: stroke; stroke: white; stroke-width: 2px; }}
       .summary-wide {{ display: none; }}
       .summary-mobile {{ display: table; table-layout: fixed; margin-block: 0 10px; }}
       .summary-mobile > thead > tr:first-child > th:first-child {{ width: 20%; min-width: 0 !important; }}
@@ -268,8 +286,8 @@ def render_page(week: dict, history: list[dict], daily: list[dict], released: da
 <body>
   <main>
     <div class="weekly-changes">
-      <p><strong>국제유가(Brent) :</strong> {brent_price}, {brent_change}</p>
-      <p><strong>천진경유(0#경유):</strong> {diesel_price}, {diesel_change}</p>
+      <p><strong>국제유가(Brent) :</strong> {brent_summary}</p>
+      <p><strong>천진경유(0#경유):</strong> {diesel_summary}</p>
     </div>
     {body}{diesel_note}
     <p class="meta">보고 기준 {week['week_end_date']:%Y/%m/%d} · 업데이트 {generated:%Y/%m/%d %H:%M} (UTC+8)</p>

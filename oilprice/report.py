@@ -466,7 +466,7 @@ def build_trend_chart_html(history: list[dict], daily: list[dict]) -> str:
             + "<br>".join(f"◇ {note}" for note in notes)
             + "</div>"
         )
-    return f'<div style="margin:12px 0 22px;width:100%;max-width:860px">{legend}{vml}{svg}{notes_html}</div>'
+    return f'<div style="margin:12px 0 22px;width:100%;max-width:860px">{legend}{vml}<div class="trend-scroll" tabindex="0">{svg}</div>{notes_html}</div>'
 
 
 def _diesel_yoy_percent(row: dict) -> Decimal | None:
@@ -589,7 +589,7 @@ def build_tianjin_diesel_chart_html(rows: list[dict]) -> str:
         )
         labels_svg.append(
             f'<text x="{point_x}" y="{label_y}" text-anchor="middle" font-size="10" '
-            f'font-weight="bold" fill="#263238"><tspan>{price_text}</tspan>'
+            f'class="diesel-price" data-index="{index}" font-weight="bold" fill="#263238"><tspan>{price_text}</tspan>'
             + (
                 ""
                 if indicator == "-"
@@ -625,7 +625,7 @@ def build_tianjin_diesel_chart_html(rows: list[dict]) -> str:
         f'{"".join(grid_vml)}{"".join(series_vml)}{"".join(labels_vml)}{"".join(x_labels_vml)}'
         '</v:group><![endif]-->'
     )
-    return f'<div style="width:100%;max-width:860px">{legend}{vml}{svg}</div>'
+    return f'<div style="width:100%;max-width:860px">{legend}{vml}<div class="trend-scroll" tabindex="0">{svg}</div></div>'
 
 
 def build_html_body(
