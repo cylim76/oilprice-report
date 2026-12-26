@@ -29,15 +29,24 @@ class StaticReportTest(TestCase):
         self.assertEqual([row["week_end_date"] for row in diesel], [previous_friday, friday, report_day])
         html = render_page(week, history, [], report_day, diesel, datetime(2026, 12, 26),
                            diesel_source_label="", incomplete_diesel=False)
-        brent_line = "<strong>국제유가:</strong> 전주 대비 10.0% (8.00) 상승"
-        diesel_line = "<strong>천진경유:</strong> 전주 대비 3.0% (0.23) 하락"
+        brent_line = "<strong>국제유가(Brent) :</strong> 88.00 USD/BBL, 전주 대비 10.0% (8.00) 상승"
+        diesel_line = "<strong>천진경유(0#경유):</strong> 7.46RMB/L, 전주 대비 3.0% (0.23) 하락"
         self.assertLess(html.index(brent_line), html.index(diesel_line))
         self.assertLess(html.index(diesel_line), html.index("Released Date:"))
 
         week["brent_price_date"] = friday - timedelta(days=1)
         html = render_page(week, history, [], report_day, diesel, datetime(2026, 12, 26),
                            diesel_source_label="", incomplete_diesel=False)
-        self.assertIn("<strong>국제유가:</strong> 전주 대비 비교 불가", html)
+        self.assertIn("<strong>국제유가(Brent) :</strong> 88.00 USD/BBL, 전주 대비 비교 불가", html)
+
+        diesel[-1]["previous_week_value"] = Decimal("7.46")
+        html = render_page(week, history, [], report_day, diesel, datetime(2026, 12, 26),
+                           diesel_source_label="", incomplete_diesel=False)
+        self.assertIn("천진경유(0#경유):</strong> 7.46RMB/L, 변동없음", html)
+
+        html = render_page(week, history, [], report_day, [], datetime(2026, 12, 26),
+                           diesel_source_label="", incomplete_diesel=True)
+        self.assertIn("천진경유(0#경유):</strong> 가격 확인 불가, 전주 대비 비교 불가", html)
 
     def test_weekly_change_handles_flat_and_missing_prices(self):
         self.assertEqual(_weekly_change(Decimal("8"), Decimal("7.5")), "전주 대비 6.7% (0.50) 상승")

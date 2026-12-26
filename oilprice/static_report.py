@@ -221,12 +221,15 @@ def render_page(week: dict, history: list[dict], daily: list[dict], released: da
     friday = week["week_end_date"]
     previous_friday = friday - timedelta(weeks=1)
     previous_week = next((row for row in history if row["week_end_date"] == previous_friday), {})
+    brent_price = f"{week['brent']:.2f} USD/BBL" if week.get("brent") is not None else "가격 확인 불가"
     brent_change = _weekly_change(
         week.get("brent") if week.get("brent_price_date") == friday else None,
         previous_week.get("brent") if previous_week.get("brent_price_date") == previous_friday else None,
     )
     today_diesel = diesel[-1] if diesel else {}
-    diesel_change = _weekly_change(today_diesel.get("value"), today_diesel.get("previous_week_value"))
+    diesel_value = today_diesel.get("value")
+    diesel_price = f"{diesel_value:.2f}RMB/L" if diesel_value is not None else "가격 확인 불가"
+    diesel_change = _weekly_change(diesel_value, today_diesel.get("previous_week_value"))
     body = build_html_body(
         week, history, daily, released, diesel, browser_layout=True,
         diesel_source_label=diesel_source_label,
@@ -265,8 +268,8 @@ def render_page(week: dict, history: list[dict], daily: list[dict], released: da
 <body>
   <main>
     <div class="weekly-changes">
-      <p><strong>국제유가:</strong> {brent_change}</p>
-      <p><strong>천진경유:</strong> {diesel_change}</p>
+      <p><strong>국제유가(Brent) :</strong> {brent_price}, {brent_change}</p>
+      <p><strong>천진경유(0#경유):</strong> {diesel_price}, {diesel_change}</p>
     </div>
     {body}{diesel_note}
     <p class="meta">보고 기준 {week['week_end_date']:%Y/%m/%d} · 업데이트 {generated:%Y/%m/%d %H:%M} (UTC+8)</p>
