@@ -31,6 +31,10 @@ class StaticReportTest(TestCase):
                            diesel_source_label="", incomplete_diesel=False)
         brent_line = '<strong>국제유가(Brent) :</strong> <span class="quote up"><strong>88.00 USD/BBL</strong>, <span>전주 대비 10.0% (8.00) 상승'
         diesel_line = '<strong>천진경유(0#경유):</strong> <span class="quote down"><strong>7.46RMB/L</strong>, <span>전주 대비 3.0% (0.23) 하락'
+        self.assertEqual(html.count('class="mobile-chart"'), 2)
+        self.assertNotIn("trend-scroll", html)
+        self.assertIn('height="320" font-size="11"', html)
+        self.assertIn('height="270" font-size="11"', html)
         self.assertLess(html.index(brent_line), html.index(diesel_line))
         self.assertLess(html.index(diesel_line), html.index("Released Date:"))
 

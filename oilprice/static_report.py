@@ -261,14 +261,12 @@ def render_page(week: dict, history: list[dict], daily: list[dict], released: da
     .summary-mobile {{ display: none; }}
     .meta {{ color: #607080; font-size: .875rem; }}
     @media (max-width: 810px) {{
-      /* Start at the newest points on the right without reversing SVG text. */
-      .trend-scroll {{ overflow-x: auto; direction: rtl; }}
-      .trend-scroll::before {{ content: "↔ 좌우로 밀어서 보기"; display: block; direction: ltr;
-        text-align: right; font-size: 12px; color: #607080; margin-bottom: 4px; }}
-      .trend-scroll svg {{ min-width: 860px; direction: ltr; }}
-      .trend-scroll .diesel-price[data-index="0"] {{ text-anchor: start; }}
-      .trend-scroll text {{ font-size: 11px; }}
-      .trend-scroll text[font-weight="bold"] {{ paint-order: stroke; stroke: white; stroke-width: 2px; }}
+      .weekly-changes {{ font-size: min(3.22vw, 16px); line-height: 1.8; }}
+      .desktop-chart {{ display: none; }}
+      .mobile-chart {{ display: block !important; padding: 0 25px 0 54px; border: 1px solid #cfd4da; }}
+      .mobile-chart svg {{ display: block; overflow: visible; }}
+      .mobile-chart polyline {{ vector-effect: non-scaling-stroke; }}
+      .mobile-chart text[font-weight] {{ letter-spacing: -.3px; paint-order: stroke; stroke: white; stroke-width: 2px; }}
       .summary-wide {{ display: none; }}
       .summary-mobile {{ display: table; table-layout: fixed; margin-block: 0 10px; }}
       .summary-mobile > thead > tr:first-child > th:first-child {{ width: 20%; min-width: 0 !important; }}

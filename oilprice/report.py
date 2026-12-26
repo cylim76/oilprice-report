@@ -193,6 +193,45 @@ def _chart_segments(points: list[dict], column: str, x, y) -> list[list[tuple[in
     return segments
 
 
+def _mobile_chart(left, plot_width, height, grid, series, ticks, labels):
+    """Scale the lines horizontally while keeping labels in CSS pixels."""
+    parts = [
+        '<div class="mobile-chart" style="display:none">',
+        f'<svg width="100%" height="{height}" font-size="11" text-anchor="middle">',
+    ]
+    for y, value in grid:
+        parts.append(f'<line x1="0" x2="100%" y1="{y}" y2="{y}" stroke="#e4ebf0"/>'
+                     f'<text x="-22" y="{y+4}" text-anchor="end" fill="#607080">{value}</text>')
+    parts.append(f'<svg width="100%" height="{height}" viewBox="{left} 0 {plot_width} {height}" '
+                 f'preserveAspectRatio="none" overflow="visible">{"".join(series)}</svg>')
+    for index, (x, day) in enumerate(ticks):
+        pos = f"{(x-left)*100/plot_width:.3f}%"
+        y = height - 22
+        if len(ticks) > 7:
+            y += 7 if index % 2 else -7
+            label = f"{day:%m/%d}"
+        else:
+            label = f'W{day:%V}<tspan x="{pos}" dy="13">{day:%m/%d}</tspan>'
+        parts.append(f'<text x="{pos}" y="{y}" fill="#49657a">{label}</text>')
+    # Allow 220px of plot width on a 320px phone. Stagger nearby weekly
+    # quotes when daily points leave too little room between columns.
+    placed = []
+    for x, y, color, price, change in labels:
+        if len(ticks) >= 8:
+            neighbors = [py for px, py in placed if abs(x - px) * 220 / plot_width < 37]
+            offsets = (0, -13, 13, -26, 26, -39, 39, -52, 52, -65, 65)
+            y = next((y + dy for dy in offsets if 12 <= y + dy <= height - 45
+                      and all(abs(y + dy - py) >= 13 for py in neighbors)), y)
+            placed.append((x, y))
+        pos = f"{(x-left)*100/plot_width:.3f}%"
+        parts.append(f'<text x="{pos}" y="{y}" fill="{color}" font-weight="bold">{price}')
+        if change:
+            indicator, tint = change
+            parts.append(f'<tspan x="{pos}" dy="13" fill="{tint}">{indicator.replace(" ", "")}</tspan>')
+        parts.append('</text>')
+    return "".join(parts) + "</svg></div>"
+
+
 def build_trend_chart_html(history: list[dict], daily: list[dict]) -> str:
     weekly_points = [
         {**row, "chart_date": row["week_end_date"]}
@@ -257,10 +296,13 @@ def build_trend_chart_html(history: list[dict], daily: list[dict]) -> str:
         return top + round((high - value) / (high - low) * plot_height)
 
     grid_svg = []
+    mobile_grid = []
+    mobile_labels = []
     grid_vml = []
     for index in range(6):
         grid_value = high - (high - low) * Decimal(index) / Decimal(5)
         grid_y = top + round(index * plot_height / 5)
+        mobile_grid.append((grid_y, f"{grid_value:.1f}"))
         grid_svg.append(
             f'<line x1="{left}" y1="{grid_y}" x2="{width-right}" y2="{grid_y}" stroke="#e4ebf0"/>'
             f'<text x="{left-7}" y="{grid_y+4}" text-anchor="end" font-size="11" fill="#607080">{grid_value:.1f}</text>'
@@ -388,6 +430,7 @@ def build_trend_chart_html(history: list[dict], daily: list[dict]) -> str:
                 vml_content = (
                     f'{price_text}(<span style="color:{indicator_color}">{indicator}</span>)'
                 )
+            mobile_labels.append((point_x, label_y, color, price_text, None))
             weekly_labels_svg.append(
                 f'<text x="{point_x}" y="{label_y}" text-anchor="{anchor}" font-size="9" '
                 f'font-weight="bold" fill="#263238" data-series="{column}" '
@@ -466,7 +509,9 @@ def build_trend_chart_html(history: list[dict], daily: list[dict]) -> str:
             + "<br>".join(f"◇ {note}" for note in notes)
             + "</div>"
         )
-    return f'<div style="margin:12px 0 22px;width:100%;max-width:860px">{legend}{vml}<div class="trend-scroll" tabindex="0">{svg}</div>{notes_html}</div>'
+    ticks = [(x(day), day) for day in chart_dates]
+    mobile = _mobile_chart(left, plot_width, height, mobile_grid, series_svg, ticks, mobile_labels)
+    return f'<div style="margin:12px 0 22px;width:100%;max-width:860px">{legend}{vml}<div class="desktop-chart">{svg}</div>{mobile}{notes_html}</div>'
 
 
 def _diesel_yoy_percent(row: dict) -> Decimal | None:
@@ -504,10 +549,13 @@ def build_tianjin_diesel_chart_html(rows: list[dict]) -> str:
         return top + round((high - value) / (high - low) * plot_height)
 
     grid_svg: list[str] = []
+    mobile_grid = []
+    mobile_labels = []
     grid_vml: list[str] = []
     for index in range(5):
         grid_value = high - (high - low) * Decimal(index) / Decimal(4)
         grid_y = top + round(index * plot_height / 4)
+        mobile_grid.append((grid_y, f"{grid_value:.2f}"))
         grid_svg.append(
             f'<line x1="{left}" y1="{grid_y}" x2="{width-right}" y2="{grid_y}" stroke="#e4ebf0"/>'
             f'<text x="{left-7}" y="{grid_y+4}" text-anchor="end" font-size="11" '
@@ -587,9 +635,12 @@ def build_tianjin_diesel_chart_html(rows: list[dict]) -> str:
             if indicator == "-"
             else f'{price_text}(<span style="color:{indicator_color}">{indicator}</span>)'
         )
+        mobile_y = point_y - 21 if index % 2 == 0 else point_y + 16
+        change = (indicator, indicator_color) if indicator != "-" else None
+        mobile_labels.append((point_x, mobile_y, TIANJIN_DIESEL_COLOR, price_text, change))
         labels_svg.append(
             f'<text x="{point_x}" y="{label_y}" text-anchor="middle" font-size="10" '
-            f'class="diesel-price" data-index="{index}" font-weight="bold" fill="#263238"><tspan>{price_text}</tspan>'
+            f'font-weight="bold" fill="#263238"><tspan>{price_text}</tspan>'
             + (
                 ""
                 if indicator == "-"
@@ -625,7 +676,9 @@ def build_tianjin_diesel_chart_html(rows: list[dict]) -> str:
         f'{"".join(grid_vml)}{"".join(series_vml)}{"".join(labels_vml)}{"".join(x_labels_vml)}'
         '</v:group><![endif]-->'
     )
-    return f'<div style="width:100%;max-width:860px">{legend}{vml}<div class="trend-scroll" tabindex="0">{svg}</div></div>'
+    ticks = [(x(i), row["week_end_date"]) for i, row in enumerate(rows)]
+    mobile = _mobile_chart(left, plot_width, height, mobile_grid, series_svg, ticks, mobile_labels)
+    return f'<div style="width:100%;max-width:860px">{legend}{vml}<div class="desktop-chart">{svg}</div>{mobile}</div>'
 
 
 def build_html_body(
