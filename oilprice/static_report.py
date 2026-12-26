@@ -164,6 +164,9 @@ def parse_public_diesel_history(raw: bytes) -> list[DieselPriceEvent]:
 def _diesel_rows(history: list[dict], today: date) -> tuple[list[dict], str]:
     pairs = diesel_report_dates(history, as_of=today)
     dates = [day for pair in pairs for day in pair]
+    last_week = today - timedelta(weeks=1)
+    if last_week not in dates:
+        dates.append(last_week)
     client = HttpClient(timeout=12, attempts=2)
     source_label = "톈진시 발전개혁위원회 (0호 경유 최고 소매가격)"
     try:
@@ -193,10 +196,13 @@ def _diesel_rows(history: list[dict], today: date) -> tuple[list[dict], str]:
                 public_label = "油价通 (톈진 0호 경유 공개 조정 이력)"
                 source_label = f"{source_label}, {public_label}" if events else public_label
                 events.update(public_values)
-    return diesel_rows_from_values(pairs, {
+    rows = diesel_rows_from_values(pairs, {
         day: {"price_cny_l": event.price_cny_l, "effective_date": event.effective_date}
         for day, event in events.items()
-    }), source_label
+    })
+    # The chart uses Fridays and today. Keep the extra comparison date off the chart.
+    rows[-1]["previous_week_value"] = events[last_week].price_cny_l if last_week in events else None
+    return rows, source_label
 
 
 def _weekly_change(current: Decimal | None, previous: Decimal | None) -> str:
@@ -215,12 +221,12 @@ def render_page(week: dict, history: list[dict], daily: list[dict], released: da
     friday = week["week_end_date"]
     previous_friday = friday - timedelta(weeks=1)
     previous_week = next((row for row in history if row["week_end_date"] == previous_friday), {})
-    diesel_by_date = {row["week_end_date"]: row["value"] for row in diesel}
     brent_change = _weekly_change(
         week.get("brent") if week.get("brent_price_date") == friday else None,
         previous_week.get("brent") if previous_week.get("brent_price_date") == previous_friday else None,
     )
-    diesel_change = _weekly_change(diesel_by_date.get(friday), diesel_by_date.get(previous_friday))
+    today_diesel = diesel[-1] if diesel else {}
+    diesel_change = _weekly_change(today_diesel.get("value"), today_diesel.get("previous_week_value"))
     body = build_html_body(
         week, history, daily, released, diesel, browser_layout=True,
         diesel_source_label=diesel_source_label,

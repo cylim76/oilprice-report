@@ -1,40 +1,46 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from unittest import TestCase
+from unittest.mock import patch
 
-from .models import BENCHMARKS, DailyPrice
-from .static_report import _weekly_change, parse_eia_history, parse_public_diesel_history, render_page, select_report_rows
+from .models import BENCHMARKS, DailyPrice, DieselPriceEvent
+from .static_report import _diesel_rows, _weekly_change, parse_eia_history, parse_public_diesel_history, render_page, select_report_rows
 
 
 class StaticReportTest(TestCase):
-    def test_weekly_summary_uses_brent_and_friday_diesel_above_release_date(self):
-        friday = date(2026, 12, 11)
+    @patch("oilprice.static_report.TianjinDieselSource.fetch_history")
+    def test_weekly_summary_uses_latest_diesel_independently_of_brent(self, fetch):
+        friday = date(2026, 12, 18)
         previous_friday = friday - timedelta(weeks=1)
-        report_day = friday + timedelta(days=3)
+        report_day = date(2026, 12, 26)
         week = {"week_end_date": friday, "brent": Decimal("88"), "brent_price_date": friday, "wti": Decimal("200")}
         history = [
             {"week_end_date": previous_friday, "brent": Decimal("80"),
              "brent_price_date": previous_friday, "wti": Decimal("100")},
             week,
         ]
-        diesel = [
-            {"week_end_date": previous_friday, "value": Decimal("8.00")},
-            {"week_end_date": friday, "value": Decimal("7.60")},
-            {"week_end_date": report_day, "value": Decimal("9.00")},
-        ]
-        html = render_page(week, history, [], report_day, diesel, datetime(2026, 12, 14),
+        def prices(dates):
+            return {day: DieselPriceEvent(day, Decimal("7.46" if day == report_day else "7.69"), None)
+                    for day in dates}
+
+        fetch.side_effect = prices
+        diesel, _ = _diesel_rows(history, report_day)
+        self.assertIn(date(2026, 12, 19), fetch.call_args.args[0])
+        self.assertEqual([row["week_end_date"] for row in diesel], [previous_friday, friday, report_day])
+        html = render_page(week, history, [], report_day, diesel, datetime(2026, 12, 26),
                            diesel_source_label="", incomplete_diesel=False)
         brent_line = "<strong>국제유가:</strong> 전주 대비 10.0% (8.00) 상승"
-        diesel_line = "<strong>천진경유:</strong> 전주 대비 5.0% (0.40) 하락"
+        diesel_line = "<strong>천진경유:</strong> 전주 대비 3.0% (0.23) 하락"
         self.assertLess(html.index(brent_line), html.index(diesel_line))
         self.assertLess(html.index(diesel_line), html.index("Released Date:"))
 
         week["brent_price_date"] = friday - timedelta(days=1)
-        html = render_page(week, history, [], report_day, diesel, datetime(2026, 12, 14),
+        html = render_page(week, history, [], report_day, diesel, datetime(2026, 12, 26),
                            diesel_source_label="", incomplete_diesel=False)
         self.assertIn("<strong>국제유가:</strong> 전주 대비 비교 불가", html)
 
     def test_weekly_change_handles_flat_and_missing_prices(self):
+        self.assertEqual(_weekly_change(Decimal("8"), Decimal("7.5")), "전주 대비 6.7% (0.50) 상승")
         self.assertEqual(_weekly_change(Decimal("8"), Decimal("8")), "변동없음")
         self.assertEqual(_weekly_change(Decimal("8"), None), "전주 대비 비교 불가")
 
